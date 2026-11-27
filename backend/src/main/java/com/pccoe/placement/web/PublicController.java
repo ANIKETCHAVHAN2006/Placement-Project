@@ -37,6 +37,8 @@ public class PublicController {
     private com.pccoe.placement.service.PolicyService policy;
     @org.springframework.beans.factory.annotation.Autowired
     private com.pccoe.placement.notify.PushService push;
+    @org.springframework.beans.factory.annotation.Value("${app.demo-mode:false}")
+    private boolean demoMode;
     @org.springframework.beans.factory.annotation.Value("${app.digilocker.enabled:false}")
     private boolean digilockerEnabled;
 
@@ -57,6 +59,7 @@ public class PublicController {
         var pol = policy.get();
         m.put("policy", Map.of("enabled", pol.enabled(), "dreamMinLpa", pol.dreamMinLpa(), "superDreamMinLpa", pol.superDreamMinLpa()));
         m.put("googleClientId", google.enabled() ? google.clientId() : null);
+        m.put("demo", demoMode);
         m.put("emailDomains", Arrays.stream(emailDomains.split(",")).map(String::trim).filter(d -> !d.isEmpty()).toList());
         return m;
     }

@@ -507,6 +507,30 @@ docker compose up -d --build     # MySQL + backend + nginx (HTTPS) + certificate
 MySQL notes: long text fields are stored as `TEXT` columns, because MySQL limits a table row to 64 KB (H2 doesn't).
 The full demo data loads on MySQL 8.4, which is checked as part of this step.
 
+## 7a. Public demo site (Render, free)
+
+A demo copy with the fictional demo data and the demo logins, e.g. for teachers, evaluation or a portfolio. **Never put
+real student data on it**: it has no backups, everyone shares the demo passwords, and the database lives in memory.
+
+**On Render (one free service, no card needed):**
+1. Push the project to GitHub (done: `ANIKETCHAVHAN2006/Placement-Project`).
+2. Render → **New → Blueprint** → choose the repository. Render reads `render.yaml` and creates the `placehub-demo` web
+   service (Docker, free plan, Singapore region). No settings to fill in.
+3. Wait for the first build (about 10 minutes) and start (about 3 minutes). The site is at `https://placehub-demo-xxxx.onrender.com`.
+
+What's different on the demo site (profiles `demo` and `render`):
+- A yellow strip on every page says it's a demo; the login page lists the demo accounts with one-click fill-in.
+- Staff and recruiters log in without an authenticator app; login codes (email verification, recruiter sign-up) are shown on screen; no emails are sent.
+- Changing passwords, staff accounts, the college inbox, privacy erasure and "log out other devices" are turned off, so visitors can't lock each other out.
+- Everything else works. **Every restart starts again from fresh demo data.** That includes the free plan's sleep after 15 minutes without visitors, so the site resets itself.
+- The first visit after a sleep takes about 3 minutes (a tenth of a CPU). Open it a few minutes before showing it to someone. 
+- Coding practice shows the problems but can't run code (that needs the separate sandbox container of the full deployment).
+- `render/Dockerfile` builds the web app and the backend into one image; the backend serves the pages itself with the same security headers nginx uses.
+
+**On your own server** (e.g. Oracle Cloud's free ARM server) with the full Docker setup: follow `deploy/DEPLOY.md`, but in
+`deploy/.env` set `SPRING_PROFILES=mysql,prod,demo` and `APP_ERP_MODE=mock`. Mail and ERP settings can stay empty. That
+version keeps its data (MySQL) and can run code for coding practice.
+
 ## 8. Project layout
 ```
 backend/src/main/java/com/pccoe/placement/
@@ -522,6 +546,7 @@ frontend/src/
   pages/student, pages/admin, pages/coordinator, shared pages
   components/  UI kit, layout, ticket-style opportunity card, charts
   poster/      Canvas poster renderer (5 templates)
+render/        Single-container demo image for Render (render.yaml at the top level)
 runner/        Code runner for coding practice (Python service + Dockerfile; runs student code in a sandbox)
 docs/          Sample CSVs for results upload and batch posters
 deploy/        Docker Compose, nginx (HTTPS), backups, scripts and DEPLOY.md for going live

@@ -109,6 +109,8 @@ jobs:
         run: docker build -t placehub/web:ci frontend
       - name: Build backup image
         run: docker build -t placehub/backup:ci deploy/backup
+      - name: Build the single-container demo image (render/Dockerfile)
+        run: docker build -f render/Dockerfile -t placehub/render-demo:ci .
       - name: Build and smoke-test the code runner
         run: |
           docker build -t placehub/runner:ci runner

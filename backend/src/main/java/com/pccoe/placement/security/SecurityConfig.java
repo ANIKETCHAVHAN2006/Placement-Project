@@ -23,6 +23,11 @@ import java.util.List;
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+    static final String PAGE_CSP = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; "
+            + "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src 'self' https://fonts.gstatic.com; "
+            + "img-src 'self' data: blob:; connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/; "
+            + "worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
+
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter) throws Exception {
@@ -36,11 +41,17 @@ public class SecurityConfig {
                 .referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                 .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000))
                 .addHeaderWriter((req, res) -> {
-                    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
                     if (req.getRequestURI().startsWith("/api/")) {
+                        res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
                         // API responses are data only: nothing may be executed or framed.
                         res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
                         if (!req.getRequestURI().startsWith("/api/public/logos/")) res.setHeader("Cache-Control", "no-store");
+                    } else {
+                        // The web pages, when the backend serves them itself (single-container demo on Render). Same
+                        // policy nginx sets in the full deployment (deploy/nginx/snippets/security-headers.conf).
+                        res.setHeader("Permissions-Policy", "camera=(self), microphone=(), geolocation=(), payment=(), usb=()");
+                        res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+                        res.setHeader("Content-Security-Policy", PAGE_CSP);
                     }
                 }))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -56,7 +67,9 @@ public class SecurityConfig {
                 .requestMatchers("/api/driveday/**").hasAnyRole("ADMIN", "COORDINATOR")
                 .requestMatchers("/api/staff/**").hasAnyRole("ADMIN", "COORDINATOR")
                 .requestMatchers("/api/analytics/**").hasAnyRole("COORDINATOR", "ADMIN")
-                .anyRequest().authenticated())
+                .requestMatchers("/api/**").authenticated()
+                // everything outside /api is the web app's files (served only when app.frontend-dir is set)
+                .anyRequest().permitAll())
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }

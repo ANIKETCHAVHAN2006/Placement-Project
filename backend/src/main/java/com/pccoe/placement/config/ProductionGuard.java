@@ -21,10 +21,13 @@ public class ProductionGuard implements EnvironmentPostProcessor {
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment env, SpringApplication app) {
         if (!env.acceptsProfiles(Profiles.of("prod"))) return;
+        // A public demo site (profile "demo", fictional data and shared logins) needs no ERP and no mail server;
+        // every other production check still applies.
+        boolean demo = env.acceptsProfiles(Profiles.of("demo"));
         List<String> problems = check(env.getProperty("app.jwt.secret"), env.getProperty("app.storage.encryption-key"),
-                env.getProperty("app.public-url"), env.getProperty("spring.mail.host", ""),
+                env.getProperty("app.public-url"), demo ? "demo" : env.getProperty("spring.mail.host", ""),
                 env.getProperty("spring.datasource.url"), env.getProperty("spring.datasource.password", ""));
-        problems.addAll(checkErp(env.getProperty("app.erp.mode", "mock"), env.getProperty("app.erp.http.base-url", "")));
+        if (!demo) problems.addAll(checkErp(env.getProperty("app.erp.mode", "mock"), env.getProperty("app.erp.http.base-url", "")));
         if (!problems.isEmpty()) {
             String msg = "Refusing to start in production. Fix these in deploy/.env:\n - " + String.join("\n - ", problems);
             System.err.println("\n" + msg + "\n");

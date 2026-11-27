@@ -270,7 +270,7 @@ export default function Login() {
       <p className="mt-1 text-sm text-ink-soft">
         {mode === 'student' ? t('Use your @{domain} Google account, or your ERP PRN and password. First time? Use the ERP login.', { domain })
           : mode === 'company' ? <>For approved company HR accounts. New here? <Link to="/recruit/signup" className="font-semibold text-indigo-600">Create a company account</Link>.</>
-          : 'For placement officers and department coordinators. A code from your authenticator app is also required.'}
+          : `For placement officers and department coordinators.${meta.demo ? '' : ' A code from your authenticator app is also required.'}`}
       </p>
       {meta.googleClientId && mode !== 'company' && (
         <div className="mt-5 space-y-3">
@@ -301,7 +301,7 @@ export default function Login() {
         </Link>
         {!step && <LanguageSwitcher className="mb-3 bg-white" />}
         {content}
-        {!step && (
+        {!step && (meta.demo || import.meta.env.DEV) && (
           <div className="mt-4 rounded-xl border border-dashed border-line px-4 py-3 text-[13px] text-ink-soft">
             <div className="font-semibold text-ink">Demo accounts</div>
             {mode === 'student' ? (
@@ -312,13 +312,13 @@ export default function Login() {
             ) : mode === 'company' ? (
               <div className="mt-1 space-y-0.5">
                 <button className="underline-offset-2 hover:underline" onClick={() => fill('hr@cloudpeak.example.com', 'recruit1234')}>hr@cloudpeak.example.com / recruit1234 (CloudPeak HR)</button>
-                <p className="pt-1 text-ink-faint">First login asks you to set up an authenticator app.</p>
+                {!meta.demo && <p className="pt-1 text-ink-faint">First login asks you to set up an authenticator app.</p>}
               </div>
             ) : (
               <div className="mt-1 space-y-0.5">
                 <button className="underline-offset-2 hover:underline" onClick={() => fill('admin', 'admin123')}>admin / admin123 (placement cell)</button><br />
                 <button className="underline-offset-2 hover:underline" onClick={() => fill('coord.mech', 'coord123')}>coord.mech / coord123 (Mechanical coordinator)</button>
-                <p className="pt-1 text-ink-faint">First login asks you to set up an authenticator app.</p>
+                {!meta.demo && <p className="pt-1 text-ink-faint">First login asks you to set up an authenticator app.</p>}
               </div>
             )}
           </div>

@@ -227,3 +227,68 @@ logging:
     root: WARN
     com.pccoe.placement: INFO
     org.springframework.boot.web.embedded.tomcat: INFO
+
+---
+# Public demo site: add "demo" to the profiles (deploy/.env: SPRING_PROFILES=mysql,prod,demo). Fictional demo data and
+# the shared demo logins, no ERP or mail server needed, login codes shown on screen, no authenticator app for staff.
+# Never use it with real student data.
+spring:
+  config:
+    activate:
+      on-profile: demo
+app:
+  demo-mode: true
+  seed:
+    enabled: true
+  erp:
+    mode: mock
+  auth:
+    dev-show-code: true
+    staff-mfa-required: false
+  reports:
+    weekly-enabled: false
+  email-import:
+    enabled: false
+
+---
+# Single-container demo on Render (render.yaml): the backend also serves the web app, the database is H2 in memory, so
+# every restart or spin-down starts again from the fresh demo data. Use together with the demo profile.
+spring:
+  config:
+    activate:
+      on-profile: render
+  datasource:
+    url: jdbc:h2:mem:placehub;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  h2:
+    console:
+      enabled: false
+  jpa:
+    open-in-view: false
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      # Render's proxy sits in front; its addresses aren't published, so trust it to report the visitor's address
+      internal-proxies: ".*"
+  error:
+    include-stacktrace: never
+    include-message: never
+app:
+  frontend-dir: ${APP_FRONTEND_DIR:/app/web}
+  public-url: ${RENDER_EXTERNAL_URL:http://localhost:8080}
+  cors:
+    allowed-origins: ${RENDER_EXTERNAL_URL:http://localhost:8080}
+  auth:
+    cookie-secure: true
+  storage:
+    documents-dir: /tmp/placehub/documents
+    logos-dir: /tmp/placehub/logos
+logging:
+  level:
+    root: WARN
+    com.pccoe.placement: INFO
+    org.springframework.boot.web.embedded.tomcat: INFO
+

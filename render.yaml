@@ -1,0 +1,13 @@
+# Render Blueprint: the public PlaceHub DEMO (fictional data, shared demo logins). Render → New → Blueprint → this repo.
+# Free plan: sleeps after 15 minutes without visitors (the next visit takes about a minute) and starts again from fresh
+# demo data each time. Coding practice can't run code here (it needs the separate sandbox container in deploy/).
+services:
+  - type: web
+    name: placehub-demo
+    runtime: docker
+    dockerfilePath: ./render/Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /api/public/health
+    autoDeploy: true

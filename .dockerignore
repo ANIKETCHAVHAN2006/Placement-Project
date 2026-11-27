@@ -1,0 +1,11 @@
+# Build context for render/Dockerfile (the deploy/ images use backend/ and frontend/ as their own contexts)
+.git
+**/node_modules
+**/dist
+backend/target
+backend/data
+backend/storage
+deploy/.env
+*.log
+placehub.zip
+_to_delete

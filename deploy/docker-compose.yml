@@ -34,7 +34,8 @@ services:
     depends_on:
       db: { condition: service_healthy }
     environment:
-      SPRING_PROFILES_ACTIVE: mysql,prod
+      # mysql,prod for real use; mysql,prod,demo for a public demo site (also set APP_ERP_MODE=mock)
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES:-mysql,prod}
       DB_URL: jdbc:mysql://db:3306/placehub?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata&characterEncoding=UTF-8
       DB_USER: placehub
       DB_PASSWORD: ${DB_PASSWORD}
