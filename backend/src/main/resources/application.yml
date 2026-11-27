@@ -1,0 +1,229 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+spring:
+  application:
+    name: placehub
+  datasource:
+    # Local development: file-based H2 so data survives restarts.
+    url: jdbc:h2:file:./data/placehub;MODE=MySQL;AUTO_SERVER=TRUE
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      # The database structure is managed by Flyway (db/migration/h2 and db/migration/mysql).
+      # Hibernate only checks at start-up that the tables match the code, and stops if they don't.
+      ddl-auto: validate
+    open-in-view: true
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/{vendor}
+    # A database created before Flyway was added (by older PlaceHub versions) is recorded as version 1
+    # instead of being recreated.
+    baseline-on-migrate: true
+    baseline-version: 1
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+  # Email notifications: uncomment and fill in to send real emails (otherwise only in-app notifications).
+  # mail:
+  #   host: smtp.gmail.com
+  #   port: 587
+  #   username: placement-cell@college.edu
+  #   password: app-password
+  #   properties:
+  #     mail.smtp.auth: true
+  #     mail.smtp.starttls.enable: true
+
+app:
+  jwt:
+    # CHANGE THIS in production (at least 32 characters). Can also be set with env var APP_JWT_SECRET.
+    secret: ${APP_JWT_SECRET:change-me-placehub-dev-secret-key-0123456789abcdef}
+    expiry-minutes: 480
+  storage:
+    # Private document storage. Files are AES-GCM encrypted at rest and are never served publicly.
+    documents-dir: ${APP_STORAGE_DIR:./storage}/documents
+    logos-dir: ${APP_STORAGE_DIR:./storage}/logos
+    # Base64 encoded 256-bit key. CHANGE THIS in production (env var APP_STORAGE_KEY).
+    encryption-key: ${APP_STORAGE_KEY:cGxhY2VodWItZGV2LWtleS0zMmJ5dGVzLWxvbmctISE=}
+    max-file-size-mb: 10
+    allowed-types: application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword
+  cors:
+    allowed-origins: http://localhost:5173
+  seed:
+    enabled: true
+  mail-from: placement-cell@college.edu
+  mail:
+    # Emails per rolling 24 hours the portal may send. Google Workspace allows about 2,000 per account; 1,800 leaves
+    # room for people also sending from the same account. Login codes are always sent; other email stops earlier
+    # (instant alerts at 70%, daily summaries at 85%, offers/rounds at 95%).
+    daily-limit: ${APP_MAIL_DAILY_LIMIT:1800}
+    # When the daily summary for new drives, deadlines and announcements goes out (India time).
+    digest-time: ${APP_MAIL_DIGEST_TIME:07:30}
+  reports:
+    # Weekly report to heads of department (Settings -> Weekly HOD report). Monday 8:00 India time by default.
+    weekly-enabled: ${APP_WEEKLY_REPORT_ENABLED:true}
+    weekly-cron: ${APP_WEEKLY_REPORT_CRON:0 0 8 * * MON}
+  coding:
+    # The separate code runner service (runner/ folder; "runner" in deploy/docker-compose.yml). Empty = coding
+    # practice is listed but can't run code. Locally: docker run -p 127.0.0.1:8090:8090 -e RUNNER_TOKEN=... placehub/runner
+    runner-url: ${APP_CODE_RUNNER_URL:}
+    runner-token: ${APP_CODE_RUNNER_TOKEN:}
+  monitor:
+    # Health checks every 10 minutes (Settings → System health) with alert emails to the administrators.
+    # Alerts go to APP_ALERT_EMAILS (comma-separated), or to every active admin account with an email address.
+    alert-emails: ${APP_ALERT_EMAILS:}
+    # Folder with the nightly encrypted backups (mounted read-only in the Docker setup). Empty = not checked.
+    backup-dir: ${APP_BACKUP_DIR:}
+    backup-max-age-hours: 26
+    # Failed requests (HTTP 5xx) in 15 minutes that count as a problem.
+    error-threshold: ${APP_ALERT_ERROR_THRESHOLD:20}
+    # Where to read the HTTPS certificate from (host:port). In Docker: web:443. Empty = the public address.
+    cert-check-address: ${APP_CERT_CHECK_ADDRESS:}
+  # Address of the portal, used in email links (e.g. https://placements.pccoepune.org).
+  public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+  push:
+    # Phone/desktop push notifications (Web Push). Keys are generated on first start and stored encrypted.
+    # To use your own: APP_VAPID_PUBLIC_KEY / APP_VAPID_PRIVATE_KEY (base64url, e.g. from "npx web-push generate-vapid-keys").
+    enabled: ${APP_PUSH_ENABLED:true}
+    vapid-public-key: ${APP_VAPID_PUBLIC_KEY:}
+    vapid-private-key: ${APP_VAPID_PRIVATE_KEY:}
+  auth:
+    # Students must prove they own a college email before using the portal.
+    require-email-verification: true
+    # Comma-separated list. Only addresses on these domains can be verified.
+    allowed-email-domains: pccoepune.org
+    # true = also email a code on every student login (two-step login).
+    code-on-every-login: false
+    otp-expiry-minutes: 10
+    # Development only: when no mail server is configured, show the code on screen / in the log.
+    # Set to false in production (with spring.mail configured).
+    dev-show-code: ${APP_DEV_SHOW_CODE:true}
+    # Staff (admin / coordinators) must use an authenticator app as a second step.
+    staff-mfa-required: ${APP_STAFF_MFA_REQUIRED:true}
+    # Sessions end after this much inactivity.
+    idle-minutes:
+      staff: 30
+      student: 120
+    # Lock an account (or IP) after repeated failures within the window.
+    lockout:
+      account-attempts: 5
+      ip-attempts: 30
+      minutes: 15
+    # Session cookie only over HTTPS. Browsers also allow it on http://localhost for development.
+    cookie-secure: ${APP_COOKIE_SECURE:true}
+  google:
+    # OAuth 2.0 Web client ID from Google Cloud Console (see README). Empty = Google sign-in hidden.
+    client-id: ${GOOGLE_CLIENT_ID:}
+  erp:
+    # "mock" = demo ERP backed by seeded students (password below).
+    # "http" = call the real college ERP API configured under app.erp.http.
+    mode: ${APP_ERP_MODE:mock}
+    mock-password: student123
+    http:
+      base-url: ${APP_ERP_BASE_URL:https://erp.example-college.edu/api}
+      login-path: ${APP_ERP_LOGIN_PATH:/auth/student}
+      profile-path: ${APP_ERP_PROFILE_PATH:/students/{prn}}
+      api-key: ${APP_ERP_API_KEY:}
+  whatsapp:
+    # Official WhatsApp Business Cloud API webhook (Phase 2). Disabled by default.
+    enabled: false
+    verify-token: ${APP_WHATSAPP_VERIFY_TOKEN:placehub-verify}
+    # Outgoing alerts from the college's WhatsApp Business number (Cloud API). Needs an approved template
+    # with two body variables: {{1}} title, {{2}} message. Students must switch WhatsApp alerts on.
+    send:
+      enabled: ${APP_WHATSAPP_SEND_ENABLED:false}
+      phone-number-id: ${APP_WHATSAPP_PHONE_NUMBER_ID:}
+      access-token: ${APP_WHATSAPP_ACCESS_TOKEN:}
+      template: ${APP_WHATSAPP_TEMPLATE:placement_update}
+      language: en
+  digilocker:
+    # DigiLocker "Requester" integration. The college must register at https://partners.digilocker.gov.in
+    # and get a client ID/secret and the API URLs for its account. Off until configured.
+    enabled: ${APP_DIGILOCKER_ENABLED:false}
+    client-id: ${APP_DIGILOCKER_CLIENT_ID:}
+    client-secret: ${APP_DIGILOCKER_CLIENT_SECRET:}
+    authorize-url: ${APP_DIGILOCKER_AUTHORIZE_URL:}
+    token-url: ${APP_DIGILOCKER_TOKEN_URL:}
+    issued-files-url: ${APP_DIGILOCKER_FILES_URL:}
+
+logging:
+  level:
+    com.pccoe.placement: INFO
+
+---
+spring:
+  config:
+    activate:
+      on-profile: mysql
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/placehub?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata&characterEncoding=UTF-8}
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:root}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:15}
+  h2:
+    console:
+      enabled: false
+
+---
+# Production settings (used by the Docker deployment in deploy/). Activate together with mysql:
+#   SPRING_PROFILES_ACTIVE=mysql,prod
+# Startup is refused if the development secrets are still in use (see ProductionGuard).
+spring:
+  config:
+    activate:
+      on-profile: prod
+  jpa:
+    open-in-view: false
+  h2:
+    console:
+      enabled: false
+  # Outgoing mail (college domain SMTP). Set SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME,
+  # SPRING_MAIL_PASSWORD in deploy/.env; STARTTLS is on.
+  mail:
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 15000
+server:
+  # Runs behind nginx: trust X-Forwarded-For / X-Forwarded-Proto from the private Docker network only,
+  # so login lockouts and audit logs see the real client address.
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: "10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}|192\\.168\\.\\d{1,3}\\.\\d{1,3}|172\\.(1[6-9]|2[0-9]|3[0-1])\\.\\d{1,3}\\.\\d{1,3}|127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"
+  error:
+    include-stacktrace: never
+    include-message: never
+app:
+  seed:
+    enabled: false
+  mail-from: ${APP_MAIL_FROM:placements@pccoepune.org}
+  cors:
+    allowed-origins: ${APP_PUBLIC_URL}
+  auth:
+    dev-show-code: false
+    cookie-secure: true
+    staff-mfa-required: true
+logging:
+  level:
+    root: WARN
+    com.pccoe.placement: INFO
+    org.springframework.boot.web.embedded.tomcat: INFO

@@ -1,0 +1,158 @@
+# PlaceHub production stack. Run from this folder:  docker compose up -d --build
+# Settings come from .env (copy .env.example, or run scripts/init-env.sh). See DEPLOY.md.
+name: placehub
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: placehub
+      MYSQL_USER: placehub
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env}
+      TZ: Asia/Kolkata
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci", "--max-connections=200"]
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [data]          # no ports published, no internet access
+    logging: *logging
+
+  backend:
+    build: ../backend
+    image: placehub/backend:latest
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: mysql,prod
+      DB_URL: jdbc:mysql://db:3306/placehub?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata&characterEncoding=UTF-8
+      DB_USER: placehub
+      DB_PASSWORD: ${DB_PASSWORD}
+      APP_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
+      APP_JWT_SECRET: ${APP_JWT_SECRET:?set APP_JWT_SECRET in .env}
+      APP_STORAGE_KEY: ${APP_STORAGE_KEY:?set APP_STORAGE_KEY in .env}
+      APP_BOOTSTRAP_ADMIN_USERNAME: ${APP_BOOTSTRAP_ADMIN_USERNAME:-placement.officer}
+      APP_BOOTSTRAP_ADMIN_PASSWORD: ${APP_BOOTSTRAP_ADMIN_PASSWORD:-}
+      APP_MAIL_FROM: ${APP_MAIL_FROM:-placements@pccoepune.org}
+      APP_MAIL_DAILY_LIMIT: ${APP_MAIL_DAILY_LIMIT:-1800}
+      APP_MAIL_DIGEST_TIME: ${APP_MAIL_DIGEST_TIME:-07:30}
+      SPRING_MAIL_HOST: ${SMTP_HOST:-}
+      SPRING_MAIL_PORT: ${SMTP_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SMTP_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SMTP_PASSWORD:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      APP_ERP_MODE: ${APP_ERP_MODE:-http}
+      APP_ERP_BASE_URL: ${APP_ERP_BASE_URL:-}
+      APP_ERP_LOGIN_PATH: ${APP_ERP_LOGIN_PATH:-/auth/student}
+      APP_ERP_PROFILE_PATH: ${APP_ERP_PROFILE_PATH:-/students/{prn}}
+      APP_ERP_API_KEY: ${APP_ERP_API_KEY:-}
+      APP_WHATSAPP_SEND_ENABLED: ${APP_WHATSAPP_SEND_ENABLED:-false}
+      APP_WHATSAPP_PHONE_NUMBER_ID: ${APP_WHATSAPP_PHONE_NUMBER_ID:-}
+      APP_WHATSAPP_ACCESS_TOKEN: ${APP_WHATSAPP_ACCESS_TOKEN:-}
+      APP_WHATSAPP_VERIFY_TOKEN: ${APP_WHATSAPP_VERIFY_TOKEN:-}
+      JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=70 -Duser.timezone=Asia/Kolkata}
+      # Health checks and problem alerts (Settings → System health)
+      APP_ALERT_EMAILS: ${APP_ALERT_EMAILS:-}
+      APP_WEEKLY_REPORT_ENABLED: ${APP_WEEKLY_REPORT_ENABLED:-true}
+      APP_WEEKLY_REPORT_CRON: ${APP_WEEKLY_REPORT_CRON:-0 0 8 * * MON}
+      APP_BACKUP_DIR: /var/lib/placehub/backups
+      APP_CERT_CHECK_ADDRESS: web:443
+      # Coding practice: student code runs only in the separate "runner" container below
+      APP_CODE_RUNNER_URL: http://runner:8090
+      APP_CODE_RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:-}
+    volumes:
+      - storage:/var/lib/placehub/storage
+      # read-only: only to check that last night's backup exists
+      - ${BACKUP_DIR:-/var/backups/placehub}:/var/lib/placehub/backups:ro
+    networks: [data, edge, sandbox]    # edge = outgoing mail, Google, push services; sandbox = code runner
+    logging: *logging
+
+  # Runs students' C, C++, Java and Python code for coding practice. Locked down: no internet, read-only image,
+  # every run as a throw-away user with CPU, memory, process and output limits (see runner/runner.py).
+  runner:
+    build: ../runner
+    image: placehub/runner:latest
+    restart: unless-stopped
+    environment:
+      RUNNER_TOKEN: ${CODE_RUNNER_TOKEN:?run scripts/init-env.sh or set CODE_RUNNER_TOKEN in .env}
+    read_only: true
+    tmpfs:
+      - /sandbox:rw,exec,size=256m,mode=0711
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL, CHOWN, DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 512
+    cpus: 1.0
+    networks: [sandbox]       # internal only: student code can't reach the internet
+    logging: *logging
+
+  web:
+    build: ../frontend
+    image: placehub/web:latest
+    restart: unless-stopped
+    depends_on:
+      backend: { condition: service_healthy }
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/40-placehub-cert.sh:/opt/placehub/40-placehub-cert.sh:ro
+      - ./certs:/etc/letsencrypt:ro
+      - certbot-www:/var/www/certbot:ro
+    networks: [edge]
+    logging: *logging
+
+  # Renews the Let's Encrypt certificate twice a day (nothing happens until it is due).
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
+    volumes:
+      - ./certs:/etc/letsencrypt
+      - certbot-www:/var/www/certbot
+    networks: [edge]
+    logging: *logging
+
+  # Not a running service: started by scripts/backup.sh (daily timer) and scripts/restore.sh.
+  backup:
+    build: ./backup
+    image: placehub/backup:latest
+    profiles: ["tools"]
+    environment:
+      DB_USER: placehub
+      DB_PASSWORD: ${DB_PASSWORD}
+      BACKUP_AGE_RECIPIENTS: ${BACKUP_AGE_RECIPIENTS:-}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+      BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-12}
+      TZ: Asia/Kolkata
+    volumes:
+      - storage:/data/storage
+      - ${BACKUP_DIR:-/var/backups/placehub}:/backups
+    networks: [data]
+
+volumes:
+  db-data:
+  storage:
+  certbot-www:
+
+networks:
+  data:
+    internal: true
+  sandbox:
+    internal: true
+  edge:

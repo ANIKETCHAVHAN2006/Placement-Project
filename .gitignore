@@ -1,0 +1,10 @@
+backend/target/
+backend/data/
+backend/storage/
+frontend/node_modules/
+frontend/dist/
+.idea/
+.vscode/
+*.iml
+placehub.zip
+_to_delete/

@@ -1,0 +1,9 @@
+[Unit]
+Description=PlaceHub encrypted backup
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Change the path if the project is not in /opt/placehub
+ExecStart=/opt/placehub/deploy/scripts/backup.sh

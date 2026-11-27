@@ -1,0 +1,23 @@
+{
+  "name": "PlaceHub · PCCOE Placement Portal",
+  "short_name": "PlaceHub",
+  "description": "Placement drives, applications, offers and drive-day passes for PCCOE students.",
+  "start_url": "/?source=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F6F7FB",
+  "theme_color": "#3A3FD1",
+  "lang": "en-IN",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Opportunities", "url": "/opportunities", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "My applications", "url": "/applications", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "My offers", "url": "/offers", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

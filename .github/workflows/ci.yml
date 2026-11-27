@@ -1,0 +1,135 @@
+# Runs on every push and pull request. A red cross on GitHub means: don't deploy this version.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run tests
+        run: sh mvnw -B -ntp verify
+      - name: Keep test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: backend/target/surefire-reports/
+          retention-days: 7
+
+  mysql:
+    name: Database versions on MySQL 8.4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_DATABASE: placehub
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build
+        working-directory: backend
+        run: sh mvnw -B -ntp -DskipTests package
+      - name: Start on MySQL with every migration and the demo data
+        run: >-
+          bash .github/scripts/mysql-check.sh backend/target/placement-backend-0.1.0.jar
+          "jdbc:mysql://127.0.0.1:3306/placehub?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata"
+          root ci-root-password
+
+  frontend:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+
+  docker:
+    name: Docker images and settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [backend-tests, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check docker-compose.yml with sample settings
+        working-directory: deploy
+        run: |
+          sed -e 's/^DB_PASSWORD=.*/DB_PASSWORD=ci-database-password/' \
+              -e 's/^DB_ROOT_PASSWORD=.*/DB_ROOT_PASSWORD=ci-root-password-123/' \
+              -e 's/^APP_JWT_SECRET=.*/APP_JWT_SECRET=ci-jwt-secret-0123456789abcdef0123456789abcdef/' \
+              -e 's/^CODE_RUNNER_TOKEN=.*/CODE_RUNNER_TOKEN=ci-runner-token-0123456789/' \
+              -e "s|^APP_STORAGE_KEY=.*|APP_STORAGE_KEY=$(openssl rand -base64 32)|" .env.example > .env
+          docker compose config --quiet
+          rm .env
+      - name: Build backend image
+        run: docker build -t placehub/backend:ci backend
+      - name: Build web image
+        run: docker build -t placehub/web:ci frontend
+      - name: Build backup image
+        run: docker build -t placehub/backup:ci deploy/backup
+      - name: Build and smoke-test the code runner
+        run: |
+          docker build -t placehub/runner:ci runner
+          docker run -d --name runner -p 127.0.0.1:8090:8090 -e RUNNER_TOKEN=ci-token --read-only \
+            --tmpfs /sandbox:rw,exec,size=256m,mode=0711 --cap-drop ALL --cap-add SETUID --cap-add SETGID --cap-add KILL \
+            --cap-add CHOWN --cap-add DAC_OVERRIDE --security-opt no-new-privileges --memory 1g --pids-limit 512 placehub/runner:ci
+          for _ in $(seq 30); do curl -fs http://127.0.0.1:8090/health && break; sleep 1; done
+          for lang in python c cpp java; do
+            case $lang in
+              python) code='print(sum(map(int, input().split())))' ;;
+              c) code='#include <stdio.h>
+          int main(void){long a,b;scanf("%ld %ld",&a,&b);printf("%ld\n",a+b);return 0;}' ;;
+              cpp) code='#include <iostream>
+          int main(){long a,b;std::cin>>a>>b;std::cout<<a+b<<std::endl;}' ;;
+              java) code='import java.util.*;
+          public class Main{public static void main(String[] x){Scanner s=new Scanner(System.in);System.out.println(s.nextLong()+s.nextLong());}}' ;;
+            esac
+            body=$(jq -n --arg l "$lang" --arg c "$code" '{language:$l, code:$c, tests:[{input:"2 3\n", expected:"5\n"}], timeLimitMs:5000}')
+            out=$(curl -fsS -H 'X-Runner-Token: ci-token' -H 'Content-Type: application/json' -d "$body" http://127.0.0.1:8090/run)
+            echo "$lang: $out"
+            echo "$out" | jq -e '.results[0].passed == true' >/dev/null || { docker logs runner; exit 1; }
+          done
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Runner-Token: wrong' -d '{}' http://127.0.0.1:8090/run)
+          [ "$code" = 401 ]

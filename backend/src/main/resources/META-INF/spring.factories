@@ -1,0 +1,2 @@
+org.springframework.boot.env.EnvironmentPostProcessor=com.pccoe.placement.config.ProductionGuard
+org.springframework.boot.diagnostics.FailureAnalyzer=com.pccoe.placement.config.SchemaMismatchAnalyzer

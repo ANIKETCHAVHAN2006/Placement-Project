@@ -1,0 +1,37 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-paper text-ink font-sans antialiased; font-size: 15px; line-height: 1.55; }
+  h1, h2, h3 { @apply font-display text-ink; letter-spacing: -0.015em; }
+  .num { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid #3A3FD1; outline-offset: 2px; border-radius: 6px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .card { @apply bg-white border border-line rounded-xl2 shadow-card; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply btn bg-indigo-600 text-white hover:bg-indigo-700; }
+  .btn-ghost { @apply btn text-ink-soft hover:bg-indigo-50 hover:text-indigo-700; }
+  .btn-outline { @apply btn border border-line bg-white text-ink hover:border-indigo-200 hover:bg-indigo-50; }
+  .btn-danger { @apply btn border border-due/30 bg-white text-due hover:bg-due-bg; }
+  .input { @apply w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100; }
+  .label { @apply mb-1 block text-[13px] font-medium text-ink-soft; }
+  .table-wrap { @apply overflow-x-auto; }
+  .tbl { @apply w-full text-sm; }
+  .tbl th { @apply whitespace-nowrap border-b border-line px-3 py-2 text-left text-[12.5px] font-semibold text-ink-soft; }
+  .tbl td { @apply border-b border-line/70 px-3 py-2.5 align-middle; }
+  .tbl tr:last-child td { @apply border-b-0; }
+  .h-page { @apply font-display text-[28px] font-bold leading-tight sm:text-[32px]; }
+  .h-section { @apply font-display text-lg font-semibold; }
+
+  /* Signature: admit-card ticket with perforated deadline stub */
+  .ticket { @apply relative flex overflow-hidden bg-white border border-line rounded-xl2 shadow-card; }
+  .ticket-stub { @apply relative flex w-[88px] sm:w-[104px] shrink-0 flex-col items-center justify-center px-2 text-center; border-left: 2px dashed #E3E6F0; }
+  .ticket-stub::before, .ticket-stub::after { content: ''; position: absolute; left: -9px; width: 16px; height: 16px; border-radius: 9999px; background: #F7F8FB; border: 1px solid #E3E6F0; }
+  .ticket-stub::before { top: -9px; }
+  .ticket-stub::after { bottom: -9px; }
+}
