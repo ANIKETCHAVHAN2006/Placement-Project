@@ -10,10 +10,13 @@ RUN npm run build
 
 FROM maven:3.9-eclipse-temurin-21 AS api
 WORKDIR /src
+# Google's mirror of Maven Central (see maven-settings.xml), and retries with pauses if a download is refused
+COPY render/maven-settings.xml /root/.m2/settings.xml
+ENV MAVEN_RETRY="-Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.connector.http.retryHandler.serviceUnavailable=429,503"
 COPY backend/pom.xml .
-RUN mvn -q -B dependency:go-offline
+RUN mvn -q -B $MAVEN_RETRY dependency:go-offline
 COPY backend/src src
-RUN mvn -q -B -DskipTests package && cp target/placement-backend-*.jar /app.jar
+RUN mvn -q -B $MAVEN_RETRY -DskipTests package && cp target/placement-backend-*.jar /app.jar
 
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S placehub && adduser -S -G placehub placehub && mkdir -p /tmp/placehub && chown placehub:placehub /tmp/placehub
